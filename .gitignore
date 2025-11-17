@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pdb
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# OS/System files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Python bytecode
+*.pyc
+
+# Cache folders
+*.egg-info/
+.cache/
+
+# Media / Large files (optional)
+*.mp4
+*.avi

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Yoga Pose - Browser capture (Option A)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: "Segoe UI", sans-serif; text-align:center; background:#f6fffb; margin:0; padding:18px; }
+    h1 { margin:8px 0 18px; color:#114b44; }
+    select, button { padding:8px 12px; margin:6px; border-radius:8px; font-size:15px; }
+    #video {width: 90vw;max-width: 1000px;height: auto;border-radius: 12px;border: 2px solid #cfeee6;box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);margin-top: 20px;}
+    #feedback { margin-top:12px; font-weight:600; color:#333; min-height:24px; }
+    #summary { display:none; margin:20px auto; width:80%; max-width:640px; text-align:left; background:#fff; padding:12px; border-radius:10px; border:1px solid #e6f5ef; }
+  </style>
+</head>
+<body>
+  <h1>Yoga Pose Correction</h1>
+
+  <form id="poseForm">
+    <select id="poseSelect" required>
+      <option value="" disabled selected>Select Pose</option>
+      <option value="Dolphin Pose">Dolphin Pose</option>
+      <option value="Downward Dog">Downward Dog</option>
+      <option value="Tree Pose">Tree Pose</option>
+      <option value="Boat Pose">Boat Pose</option>
+      <option value="Eagle Pose">Eagle Pose</option>
+    </select>
+
+    <select id="levelSelect" required>
+      <option value="" disabled selected>Select Level</option>
+      <option value="beginner">Beginner</option>
+      <option value="intermediate">Intermediate</option>
+      <option value="advanced">Advanced</option>
+    </select>
+
+    <button id="startBtn" type="submit">Start</button>
+    <button id="stopBtn" type="button" style="display:none;background:#e74c3c;color:#fff;">Stop</button>
+  </form>
+
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas" width="640" height="480" style="display:none"></canvas>
+
+  <div id="feedback"></div>
+  <div id="summary"></div>
+
+  <audio id="audioPlayer" autoplay></audio>
+
+<script>
+(async () => {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const feedbackEl = document.getElementById('feedback');
+  const summaryEl = document.getElementById('summary');
+  const audioPlayer = document.getElementById('audioPlayer');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+
+  let sending = false;
+  let sendInterval = null;
+  const INTERVAL_MS = 300; // chosen option 1
+
+  // Request webcam (mobile and desktop)
+  async function startWebcam() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+      return true;
+    } catch (err) {
+      feedbackEl.textContent = "Webcam access denied or not available: " + err.message;
+      return false;
+    }
+  }
+
+  async function sendFrameOnce() {
+    if (!video || video.readyState < 2) return;
+    // draw to canvas
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+
+    try {
+      const res = await fetch('/process_frame', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: dataUrl })
+      });
+      const data = await res.json();
+      if (data.feedback) feedbackEl.textContent = data.feedback;
+      if (data.audio) {
+        audioPlayer.src = "data:audio/mp3;base64," + data.audio;
+        try { await audioPlayer.play(); } catch (e) { /* autoplay may be blocked */ }
+      }
+    } catch (err) {
+      console.error('sendFrame error', err);
+    }
+  }
+
+  function startSending() {
+    if (sending) return;
+    sending = true;
+    // first immediate send then interval
+    sendFrameOnce();
+    sendInterval = setInterval(sendFrameOnce, INTERVAL_MS);
+  }
+
+  function stopSending() {
+    sending = false;
+    if (sendInterval) { clearInterval(sendInterval); sendInterval = null; }
+  }
+
+  document.getElementById('poseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pose = document.getElementById('poseSelect').value;
+    const level = document.getElementById('levelSelect').value;
+    if (!pose || !level) return;
+
+    // ask server to set pose
+    await fetch('/set_pose', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: `pose=${encodeURIComponent(pose)}&level=${encodeURIComponent(level)}`
+    });
+
+    summaryEl.style.display = 'none';
+    feedbackEl.textContent = 'Starting ' + pose + ' (' + level + ')';
+
+    const ok = await startWebcam();
+    if (!ok) return;
+
+    startBtn.style.display = 'none';
+    stopBtn.style.display = 'inline-block';
+    startSending();
+  });
+
+  stopBtn.addEventListener('click', async () => {
+    stopSending();
+    stopBtn.style.display = 'none';
+    startBtn.style.display = 'inline-block';
+
+    const res = await fetch('/stop_pose', { method: 'POST' });
+    const data = await res.json();
+
+    let html = '<h3>Pose Summary</h3>';
+    html += '<div style="display:flex;gap:20px;justify-content:center">';
+    if (data.correct?.length) html += '<ul>' + data.correct.map(x => `<li style="color:green">${x}</li>`).join('') + '</ul>';
+    if (data.wrong?.length) html += '<ul>' + data.wrong.map(x => `<li style="color:red">${x}</li>`).join('') + '</ul>';
+    html += '</div>';
+    summaryEl.innerHTML = html;
+    summaryEl.style.display = 'block';
+  });
+
+})();
+</script>
+</body>
+</html>
+
