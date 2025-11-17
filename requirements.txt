@@ -1,8 +1,7 @@
-Flask==3.0.2
-numpy==1.26.4
-opencv-python-headless==4.9.0.80
-mediapipe==0.10.9
-gunicorn==21.2.0
-edge-tts==6.1.12
-requests==2.31.0
+flask
+opencv-python-headless==4.8.0.74
+mediapipe==0.10.8
+edge-tts
+gunicorn
+numpy
 
